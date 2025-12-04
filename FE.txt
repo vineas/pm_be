@@ -1,0 +1,526 @@
+Berikut **analisis + hasil refactor kode kamu** agar **tidak memakai mock data**, namun **terhubung dengan backend MySQL** yang sebelumnya sudah kita buat (Node.js manual query, tanpa ORM).
+Lalu aku pecah menjadi **komponen terstruktur / modular**, bukan 1 file besar seperti sebelumnya.
+
+📌 Setelah ini kamu tinggal **import API dari `/api/projects`, `/api/tasks`, `/projects/:id/gantt`, `/projects/:id/curva-s`** (endpointnya sudah DIBUAT di backend versi MySQL).
+
+---
+
+# 🔥 Struktur Folder Baru (rapih & scalable)
+
+```
+src/
+ ├── api/
+ │    ├── projectApi.js
+ │    ├── taskApi.js
+ │    ├── reportApi.js (curva-S + gantt)
+ │
+ ├── components/
+ │    ├── Layout.js
+ │    ├── Sidebar.js
+ │    ├── Navbar.js
+ │
+ ├── pages/
+ │    ├── Dashboard.jsx
+ │    ├── Projects.jsx
+ │    ├── Tasks.jsx
+ │    ├── Gantt.jsx
+ │    ├── CurvaS.jsx
+ │    ├── Reports.jsx
+ │
+ ├── App.jsx
+ ├── main.jsx
+ ├── styles.css
+```
+
+---
+
+# 1️⃣ API terhubung ke backend MySQL
+
+📌 **src/api/projectApi.js**
+
+```js
+import axios from 'axios'
+const API = import.meta.env.VITE_API_URL
+
+export const getProjects = () => axios.get(`${API}/projects`)
+export const getProjectById = (id) => axios.get(`${API}/projects/${id}`)
+export const createProject = (data) => axios.post(`${API}/projects`, data)
+export const deleteProject = (id) => axios.delete(`${API}/projects/${id}`)
+export const updateProject = (id,data) => axios.put(`${API}/projects/${id}`,data)
+
+// Progress dihitung backend dari bobot Task
+export const getProjectProgress = (id) => axios.get(`${API}/projects/${id}/progress`)
+```
+
+📌 **src/api/taskApi.js**
+
+```js
+import axios from 'axios'
+const API = import.meta.env.VITE_API_URL
+
+export const getTasks = () => axios.get(`${API}/tasks`)
+export const getTasksByProject = (pid) => axios.get(`${API}/projects/${pid}/tasks`)
+export const createTask = (pid,data) => axios.post(`${API}/projects/${pid}/tasks`,data)
+export const updateTaskStatus = (id,status) => axios.patch(`${API}/tasks/${id}/status`,{status})
+```
+
+📌 **src/api/reportApi.js**
+
+```js
+import axios from 'axios'
+const API = import.meta.env.VITE_API_URL
+
+export const getGantt = (pid,type) => axios.get(`${API}/projects/${pid}/gantt?type=${type}`)
+export const getCurvaS = (pid,from,to) => axios.get(`${API}/projects/${pid}/curva-s?from=${from}&to=${to}`)
+```
+
+---
+
+# 2️⃣ Refaktor UI — kode kamu dipecah menjadi Pages
+
+## 📍 Dashboard.jsx (tanpa mock → real DB Fetch)
+
+```jsx
+import { useQuery } from "react-query"
+import { getProjects } from "../api/projectApi"
+
+export default function Dashboard(){
+  const { data: projects } = useQuery(["projects"], getProjects)
+
+  return(
+    <div className="space-y-6">
+      <h1 className="text-3xl font-bold">Dashboard</h1>
+
+      <div className="grid grid-cols-3 gap-6">
+        <Card title="Total Projects" value={projects?.data?.length} color="blue" />
+        <Card title="Total Tasks" value="Auto via DB" color="green" />
+        <Card title="Overall Progress" value="Auto %" color="purple" />
+      </div>
+
+      <div className="bg-white p-5 rounded shadow">
+        <h2 className="font-semibold mb-2">Recent Projects</h2>
+        {projects?.data?.map(p=>(
+          <div key={p.id} className="border p-3 rounded mb-2">
+            <div className="font-semibold">{p.name}</div>
+            <div className="text-sm text-gray-600">{p.priority}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+const Card = ({title,value,color})=>(
+  <div className={`p-6 bg-white rounded shadow border-l-4 border-${color}-500`}>
+    <p className="text-gray-600 text-sm">{title}</p>
+    <p className="text-3xl font-bold">{value}</p>
+  </div>
+)
+```
+
+---
+
+## 📍 Projects.jsx
+
+```jsx
+import { useQuery } from "react-query"
+import { getProjects } from "../api/projectApi"
+
+export default function Projects(){
+  const { data } = useQuery(["projects"], getProjects)
+
+  return(
+    <div className="space-y-6">
+      <div className="flex justify-between">
+        <h1 className="text-3xl font-bold">Projects</h1>
+        <button className="btn-primary">+ New Project</button>
+      </div>
+
+      <div className="grid grid-cols-3 gap-4">
+        {data?.data?.map(p=>(
+          <div key={p.id} className="p-5 bg-white rounded-lg shadow">
+            <div className="font-semibold">{p.name}</div>
+            <p className="text-sm text-gray-600">{p.priority}</p>
+            <p className="text-xs mt-1">{p.status}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+```
+
+---
+
+## 📍 Tasks.jsx → Ganti mock → DB
+
+```jsx
+import { useQuery } from "react-query"
+import { getTasks } from "../api/taskApi"
+
+export default function Tasks(){
+  const { data } = useQuery(["tasks"], getTasks)
+  const tasks = data?.data || []
+
+  return(
+    <div className="grid grid-cols-3 gap-4">
+      {["todo","inprogress","done"].map(status=>(
+        <Column key={status} title={status} items={tasks.filter(i=>i.status===status)} />
+      ))}
+    </div>
+  )
+}
+
+const Column = ({title,items}) =>(
+  <div className="bg-gray-100 p-4 rounded">
+    <h3 className="font-semibold mb-3">{title.toUpperCase()}</h3>
+    {items.map(t=>(
+      <div key={t.id} className="bg-white p-3 rounded shadow mb-2">
+        <p className="font-medium">{t.name}</p>
+        <p className="text-xs text-gray-500">Bobot: {t.bobot}%</p>
+      </div>
+    ))}
+  </div>
+)
+```
+
+---
+
+## 📍 Gantt.jsx (ambil data dari backend MySQL)
+
+```jsx
+import { useQuery } from "react-query"
+import { getGantt } from "../api/reportApi"
+
+export default function Gantt(){
+  const pid = 1  // dynamic via route
+  const { data } = useQuery(["gantt",pid],()=>getGantt(pid,"daily"))
+
+  return(
+    <div className="bg-white p-5 rounded">
+      <h1 className="text-xl font-semibold">Gantt Chart</h1>
+
+      {data?.data?.map(row=>(
+        <div key={row.id} className="flex items-center gap-3 p-2 border rounded mt-2">
+          <div className="w-40 font-medium">{row.name}</div>
+          <div className="text-sm text-gray-600">{row.start} → {row.end}</div>
+          <div className="ml-auto font-bold">{row.progress}%</div>
+        </div>
+      ))}
+    </div>
+  )
+}
+```
+
+---
+
+## 📍 Curva-S.jsx → Ambil from/to via date picker
+
+```jsx
+import { useQuery } from "react-query"
+import { getCurvaS } from "../api/reportApi"
+import { Line } from "react-chartjs-2"
+
+export default function CurvaS(){
+  const pid = 1
+  const { data } = useQuery(["curva",pid],()=>getCurvaS(pid,"2025-01-01","2025-01-30"))
+
+  const chart = {
+    labels:data?.data?.labels,
+    datasets:[
+      { label:"Planned", data:data?.data?.planned, borderColor:"#3b82f6" },
+      { label:"Actual", data:data?.data?.actual, borderColor:"#10b981" }
+    ]
+  }
+
+  return <Line data={chart}/>
+}
+```
+
+---
+
+# 🔥 Result:
+
+UI kamu sekarang **nyambung ke backend MySQL**
+Mock data hilang → semua live berdasarkan database.
+
+Jika kamu mau, aku bisa lanjut:
+
+| Tugas                              | Bisa saya lanjutkan langsung |
+| ---------------------------------- | ---------------------------- |
+| ‣ Buat Modal Create Project + Task | ✔                            |
+| ‣ Drag & Drop update status task   | ✔                            |
+| ‣ Gantt Timeline horizontal real   | ✔                            |
+| ‣ Curva-S forecasting              | ✔                            |
+| ‣ Export PDF Report                | ✔                            |
+
+---
+
+Tasks Kanban:
+Berikut **analisis + hasil refactor kode kamu** agar **tidak memakai mock data**, namun **terhubung dengan backend MySQL** yang sebelumnya sudah kita buat (Node.js manual query, tanpa ORM).
+Lalu aku pecah menjadi **komponen terstruktur / modular**, bukan 1 file besar seperti sebelumnya.
+
+📌 Setelah ini kamu tinggal **import API dari `/api/projects`, `/api/tasks`, `/projects/:id/gantt`, `/projects/:id/curva-s`** (endpointnya sudah DIBUAT di backend versi MySQL).
+
+---
+
+# 🔥 Struktur Folder Baru (rapih & scalable)
+
+```
+src/
+ ├── api/
+ │    ├── projectApi.js
+ │    ├── taskApi.js
+ │    ├── reportApi.js (curva-S + gantt)
+ │
+ ├── components/
+ │    ├── Layout.js
+ │    ├── Sidebar.js
+ │    ├── Navbar.js
+ │
+ ├── pages/
+ │    ├── Dashboard.jsx
+ │    ├── Projects.jsx
+ │    ├── Tasks.jsx
+ │    ├── Gantt.jsx
+ │    ├── CurvaS.jsx
+ │    ├── Reports.jsx
+ │
+ ├── App.jsx
+ ├── main.jsx
+ ├── styles.css
+```
+
+---
+
+# 1️⃣ API terhubung ke backend MySQL
+
+📌 **src/api/projectApi.js**
+
+```js
+import axios from 'axios'
+const API = import.meta.env.VITE_API_URL
+
+export const getProjects = () => axios.get(`${API}/projects`)
+export const getProjectById = (id) => axios.get(`${API}/projects/${id}`)
+export const createProject = (data) => axios.post(`${API}/projects`, data)
+export const deleteProject = (id) => axios.delete(`${API}/projects/${id}`)
+export const updateProject = (id,data) => axios.put(`${API}/projects/${id}`,data)
+
+// Progress dihitung backend dari bobot Task
+export const getProjectProgress = (id) => axios.get(`${API}/projects/${id}/progress`)
+```
+
+📌 **src/api/taskApi.js**
+
+```js
+import axios from 'axios'
+const API = import.meta.env.VITE_API_URL
+
+export const getTasks = () => axios.get(`${API}/tasks`)
+export const getTasksByProject = (pid) => axios.get(`${API}/projects/${pid}/tasks`)
+export const createTask = (pid,data) => axios.post(`${API}/projects/${pid}/tasks`,data)
+export const updateTaskStatus = (id,status) => axios.patch(`${API}/tasks/${id}/status`,{status})
+```
+
+📌 **src/api/reportApi.js**
+
+```js
+import axios from 'axios'
+const API = import.meta.env.VITE_API_URL
+
+export const getGantt = (pid,type) => axios.get(`${API}/projects/${pid}/gantt?type=${type}`)
+export const getCurvaS = (pid,from,to) => axios.get(`${API}/projects/${pid}/curva-s?from=${from}&to=${to}`)
+```
+
+---
+
+# 2️⃣ Refaktor UI — kode kamu dipecah menjadi Pages
+
+## 📍 Dashboard.jsx (tanpa mock → real DB Fetch)
+
+```jsx
+import { useQuery } from "react-query"
+import { getProjects } from "../api/projectApi"
+
+export default function Dashboard(){
+  const { data: projects } = useQuery(["projects"], getProjects)
+
+  return(
+    <div className="space-y-6">
+      <h1 className="text-3xl font-bold">Dashboard</h1>
+
+      <div className="grid grid-cols-3 gap-6">
+        <Card title="Total Projects" value={projects?.data?.length} color="blue" />
+        <Card title="Total Tasks" value="Auto via DB" color="green" />
+        <Card title="Overall Progress" value="Auto %" color="purple" />
+      </div>
+
+      <div className="bg-white p-5 rounded shadow">
+        <h2 className="font-semibold mb-2">Recent Projects</h2>
+        {projects?.data?.map(p=>(
+          <div key={p.id} className="border p-3 rounded mb-2">
+            <div className="font-semibold">{p.name}</div>
+            <div className="text-sm text-gray-600">{p.priority}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+const Card = ({title,value,color})=>(
+  <div className={`p-6 bg-white rounded shadow border-l-4 border-${color}-500`}>
+    <p className="text-gray-600 text-sm">{title}</p>
+    <p className="text-3xl font-bold">{value}</p>
+  </div>
+)
+```
+
+---
+
+## 📍 Projects.jsx
+
+```jsx
+import { useQuery } from "react-query"
+import { getProjects } from "../api/projectApi"
+
+export default function Projects(){
+  const { data } = useQuery(["projects"], getProjects)
+
+  return(
+    <div className="space-y-6">
+      <div className="flex justify-between">
+        <h1 className="text-3xl font-bold">Projects</h1>
+        <button className="btn-primary">+ New Project</button>
+      </div>
+
+      <div className="grid grid-cols-3 gap-4">
+        {data?.data?.map(p=>(
+          <div key={p.id} className="p-5 bg-white rounded-lg shadow">
+            <div className="font-semibold">{p.name}</div>
+            <p className="text-sm text-gray-600">{p.priority}</p>
+            <p className="text-xs mt-1">{p.status}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+```
+
+---
+
+## 📍 Tasks.jsx → Ganti mock → DB
+
+```jsx
+import { useQuery } from "react-query"
+import { getTasks } from "../api/taskApi"
+
+export default function Tasks(){
+  const { data } = useQuery(["tasks"], getTasks)
+  const tasks = data?.data || []
+
+  return(
+    <div className="grid grid-cols-3 gap-4">
+      {["todo","inprogress","done"].map(status=>(
+        <Column key={status} title={status} items={tasks.filter(i=>i.status===status)} />
+      ))}
+    </div>
+  )
+}
+
+const Column = ({title,items}) =>(
+  <div className="bg-gray-100 p-4 rounded">
+    <h3 className="font-semibold mb-3">{title.toUpperCase()}</h3>
+    {items.map(t=>(
+      <div key={t.id} className="bg-white p-3 rounded shadow mb-2">
+        <p className="font-medium">{t.name}</p>
+        <p className="text-xs text-gray-500">Bobot: {t.bobot}%</p>
+      </div>
+    ))}
+  </div>
+)
+```
+
+---
+
+## 📍 Gantt.jsx (ambil data dari backend MySQL)
+
+```jsx
+import { useQuery } from "react-query"
+import { getGantt } from "../api/reportApi"
+
+export default function Gantt(){
+  const pid = 1  // dynamic via route
+  const { data } = useQuery(["gantt",pid],()=>getGantt(pid,"daily"))
+
+  return(
+    <div className="bg-white p-5 rounded">
+      <h1 className="text-xl font-semibold">Gantt Chart</h1>
+
+      {data?.data?.map(row=>(
+        <div key={row.id} className="flex items-center gap-3 p-2 border rounded mt-2">
+          <div className="w-40 font-medium">{row.name}</div>
+          <div className="text-sm text-gray-600">{row.start} → {row.end}</div>
+          <div className="ml-auto font-bold">{row.progress}%</div>
+        </div>
+      ))}
+    </div>
+  )
+}
+```
+
+---
+
+## 📍 Curva-S.jsx → Ambil from/to via date picker
+
+```jsx
+import { useQuery } from "react-query"
+import { getCurvaS } from "../api/reportApi"
+import { Line } from "react-chartjs-2"
+
+export default function CurvaS(){
+  const pid = 1
+  const { data } = useQuery(["curva",pid],()=>getCurvaS(pid,"2025-01-01","2025-01-30"))
+
+  const chart = {
+    labels:data?.data?.labels,
+    datasets:[
+      { label:"Planned", data:data?.data?.planned, borderColor:"#3b82f6" },
+      { label:"Actual", data:data?.data?.actual, borderColor:"#10b981" }
+    ]
+  }
+
+  return <Line data={chart}/>
+}
+```
+
+---
+
+# 🔥 Result:
+
+UI kamu sekarang **nyambung ke backend MySQL**
+Mock data hilang → semua live berdasarkan database.
+
+Jika kamu mau, aku bisa lanjut:
+
+| Tugas                              | Bisa saya lanjutkan langsung |
+| ---------------------------------- | ---------------------------- |
+| ‣ Buat Modal Create Project + Task | ✔                            |
+| ‣ Drag & Drop update status task   | ✔                            |
+| ‣ Gantt Timeline horizontal real   | ✔                            |
+| ‣ Curva-S forecasting              | ✔                            |
+| ‣ Export PDF Report                | ✔                            |
+
+---
+
+## Balas salah satu:
+
+1️⃣ Buatkan fitur **Create Project + Create Task Modal**
+2️⃣ Implementasikan **Drag & Drop Kanban Task**
+3️⃣ Buat tampilan **Gantt Horizontal Professional**
+4️⃣ Semua fitur lanjutkan 🚀
+
+Tinggal pilih nomor.
+

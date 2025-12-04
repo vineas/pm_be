@@ -1,0 +1,69 @@
+{
+  "info": {
+    "name": "PMS API",
+    "_postman_id": "pms-api-collection",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "List Projects",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:3000/projects",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["projects"]
+        }
+      }
+    },
+    {
+      "name": "Create Project",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Project A\",\n  \"deskripsi\": \"Desc\",\n  \"priority\": \"high\",\n  \"start_date\": \"2025-11-01\",\n  \"due_date\": \"2025-11-10\"\n}"
+        },
+        "url": {
+          "raw": "http://localhost:3000/projects",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["projects"]
+        }
+      }
+    },
+    {
+      "name": "Create Task",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"project_id\": 1,\n  \"name\": \"Task A\",\n  \"start_date\": \"2025-11-02\",\n  \"due_date\": \"2025-11-05\"\n}"
+        },
+        "url": {
+          "raw": "http://localhost:3000/tasks",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["tasks"]
+        }
+      }
+    }
+  ]
+}
